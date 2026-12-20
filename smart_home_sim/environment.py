@@ -218,7 +218,7 @@ class Home:
         room_new: str | None,
         still: bool,
     ) -> None:
-        """Vygeneruje události podintervalu [a, b), ve kterém je obyvatel ve stavu `seg.state`."""
+        """Vygeneruje události podintervalu [a, b), ve kterém je obyvatel ve fázi dne `seg.state`."""
         rng = self.rng
         state = seg.state
         plan = seg.plan or self.plan_for(a)
@@ -230,7 +230,7 @@ class Home:
         self.flush_pending(a, inclusive=True)
         self.flush_motion(a, inclusive=True)
 
-        # Přechody stavů, které spouštějí akce nezávisle na místnosti.
+        # Přechody fází dne, které spouštějí akce nezávisle na místnosti.
         if entered and state is State.NIGHT_ROUTINE:
             if self.state[TV_ENTITY] != "off":
                 if rng.random() < NOISE.forget_tv_gain * self.noise:

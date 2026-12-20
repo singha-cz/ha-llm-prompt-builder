@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import random
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
@@ -53,6 +53,8 @@ class SimResult:
     start: datetime
     end_s: int
     anomaly_day_index: int | None
+    # Trajektorie lokalizace obyvatele: (čas změny, místnost); None = mimo domov.
+    rooms: list[tuple[int, str | None]] = field(default_factory=list)
 
 
 def simulate(cfg: SimConfig) -> SimResult:
@@ -76,6 +78,7 @@ def simulate(cfg: SimConfig) -> SimResult:
 
     end_s = cfg.days * DAY_S
     prev_state = State.SLEEP
+    rooms: list[tuple[int, str | None]] = [(0, inhabitant.room)]
     t = 0
     while t < end_s:
         t1 = min(t + step_s, end_s)
@@ -84,12 +87,14 @@ def simulate(cfg: SimConfig) -> SimResult:
             room_prev = inhabitant.room
             room_new, still = inhabitant.next_room(seg, entered, b - a)
             home.process(a, b, seg, prev_state, room_prev, room_new, still)
+            if room_new != rooms[-1][1]:
+                rooms.append((a, room_new))
             prev_state = seg.state
         t = t1
 
     events = [e for e in sorted_events(home.events) if e.t < end_s]
     start = datetime.combine(cfg.start_date, datetime.min.time())
-    return SimResult(cfg, events, plans, timeline, start, end_s, anomaly_idx)
+    return SimResult(cfg, events, plans, timeline, start, end_s, anomaly_idx, rooms)
 
 
 def build_parser() -> argparse.ArgumentParser:

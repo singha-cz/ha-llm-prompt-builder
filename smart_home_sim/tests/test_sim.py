@@ -182,6 +182,27 @@ class TestModel(unittest.TestCase):
 
         self.assertGreater(wake_std(0.8), wake_std(0.0))
 
+    def test_room_trajectory_matches_states(self) -> None:
+        """Trajektorie místností je chronologická a obyvatel je mimo domov právě ve fázi AWAY_WORK."""
+        res = run(seed=5, days=7)
+        times = [t for t, _ in res.rooms]
+        self.assertEqual(res.rooms[0], (0, "bedroom"))
+        self.assertEqual(times, sorted(times))
+        self.assertTrue(all(a[1] != b[1] for a, b in zip(res.rooms, res.rooms[1:])))
+        for a, b, state, _ in state_intervals(res.timeline, res.end_s):
+            mid = (a + b) // 2
+            room = next(r for t, r in reversed(res.rooms) if t <= mid)
+            self.assertEqual(room is None, state is State.AWAY_WORK, (a, state, room))
+
+    def test_higher_noise_more_irregularities(self) -> None:
+        """S vyšším šumem přibývá nočního pohybu, zapomenutých světel i dnů bez kávy."""
+        from exporter import irregularities
+
+        low = irregularities(run(seed=9, noise_level=0.05, days=30))
+        high = irregularities(run(seed=9, noise_level=0.8, days=30))
+        for key in ("night_motion", "forgotten_lights", "days_without_coffee"):
+            self.assertGreater(high[key], low[key], key)
+
 
 class TestNotebookHelpers(unittest.TestCase):
     """Pomocné funkce, na kterých stojí notebook simulator.ipynb."""
@@ -253,3 +274,43 @@ class TestMainCompatibility(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRngChecks(unittest.TestCase):
+    """Testy generátoru v rng_tests.py: dobrý generátor projde, vadná posloupnost ne."""
+
+    def test_chi2_critical_matches_tables(self) -> None:
+        from rng_tests import chi2_critical
+
+        self.assertAlmostEqual(chi2_critical(9), 16.919, delta=0.05)
+        self.assertAlmostEqual(chi2_critical(99), 123.225, delta=0.05)
+
+    def test_mersenne_twister_passes(self) -> None:
+        from rng_tests import generator_tests, uniform_sample
+
+        for result in generator_tests(uniform_sample(42, 50_000)):
+            self.assertTrue(result.passed, result)
+
+    def test_defects_are_detected(self) -> None:
+        import random
+
+        from rng_tests import autocorrelation_test, frequency_test, serial_test
+
+        rng = random.Random(1)
+        skewed = [rng.random() ** 1.2 for _ in range(50_000)]  # nerovnoměrné rozdělení
+        self.assertFalse(frequency_test(skewed).passed)
+        smooth = [(rng.random() + rng.random()) / 2 for _ in range(50_000)]
+        walk = [smooth[0]]
+        for x in smooth[1:]:  # každé číslo závisí na předchozím
+            walk.append((walk[-1] + x) / 2)
+        self.assertFalse(autocorrelation_test(walk).passed)
+        self.assertFalse(serial_test(walk).passed)
+
+    def test_wake_sample_matches_model(self) -> None:
+        from statistics import fmean, pstdev
+
+        from rng_tests import wake_sample
+
+        sample, mu, sigma = wake_sample(7, 20_000, 0.1)
+        self.assertAlmostEqual(fmean(sample), mu, delta=1.0)
+        self.assertAlmostEqual(pstdev(sample), sigma, delta=0.5)

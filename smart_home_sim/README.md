@@ -36,12 +36,13 @@ jupyter notebook simulator.ipynb
 
 Parametry se mění v jediné buňce **Parametry** (`DAYS`, `PROFILE`, `NOISE_LEVEL`, `ANOMALY`, `SEED`…); proměnná `EXPERIMENT` je přepíše předvolbou `exp1`–`exp3`. Pak stačí spustit notebook znovu. Notebook obsahuje tyto sekce:
 
+- ověření generátoru pseudonáhodných čísel (frekvenční test, sériový test a autokorelace) a ověření normálního rozdělení časů probuzení;
 - přehled dnů (časy probuzení, odchodu, návratu a usnutí, počty událostí);
 - statistiky událostí podle domény, místnosti a entity;
 - log událostí vybraného dne (`SHOW_DAY`) s filtrem na entity (`SHOW_ENTITIES`);
-- grafy: stavy po dnech, události podle hodiny, probuzení a usnutí, teplota a osvětlenost během dne;
-- přechodovou matici místností pro zvolený stav;
-- srovnání experimentů `exp1`–`exp3` (tabulka metrik a časové osy stavů);
+- grafy: fáze dne po dnech, trajektorie systému (fáze dne a lokalizace obyvatele), události podle hodiny, probuzení a usnutí, teplota a osvětlenost během dne;
+- přechodovou matici místností pro zvolenou fázi dne;
+- srovnání experimentů `exp1`–`exp3` (tabulka metrik, časové osy fází dne a graf vlivu šumu na časy a nepravidelnosti);
 - export CSV/JSON do `outputs/`, volitelně i vstupu pro `main.py` (`EXPORT_FOR_PROMPT = True`).
 
 Notebook je v repozitáři uložený bez výstupů; vzniknou po spuštění.
@@ -70,26 +71,26 @@ Datum startu je pevné, ne dnešní, aby stejný seed dával stejný log i v jin
 | Experiment | Nastavení | Účel |
 |---|---|---|
 | `exp1` | `worker`, šum 0.05, bez anomálie | referenční čistý týden |
-| `exp2` | `worker`, šum 0.35, bez anomálie | robustnost detekce vůči nepravidelnostem |
+| `exp2` | `worker`, šum 0.8, bez anomálie | robustnost detekce vůči nepravidelnostem |
 | `exp3` | `worker`, šum 0.10, `sick_day` | schopnost odhalit jeden anomální den |
 
-Pro srovnání mezi experimenty použij stejný `--seed`.
+Pro srovnání mezi experimenty použij stejný `--seed`. Se stejným seedem se exp1 a exp2 každý den odchýlí od průměru stejným směrem a liší se jen velikostí odchylky, proto má exp2 šum 0.8: při nižším šumu je rozdíl za týden téměř neviditelný.
 
 ## Model
 
 ### Stavový automat obyvatele
 
-Obyvatel prochází cyklem stavů `SLEEP → MORNING_ROUTINE → AWAY_WORK → AFTERNOON_HOME → EVENING_LEISURE → NIGHT_ROUTINE → SLEEP`. Model je semi-markovský a má dvě vrstvy.
+Den obyvatele se skládá z fází, které jsou stavy konečného automatu a jdou v pevném cyklu `SLEEP → MORNING_ROUTINE → AWAY_WORK → AFTERNOON_HOME → EVENING_LEISURE → NIGHT_ROUTINE → SLEEP`. Model je semi-markovský a má dvě vrstvy.
 
-**Denní plán.** Na začátku každého dne se z normálních rozdělení navzorkují kotevní časy přechodů (probuzení, odchod, návrat, začátek večera, večerní rutina, délka večerní rutiny). Parametry μ a σ závisí na profilu a typu dne, například probuzení pracujícího ve všední den má μ = 6:45 a σ = 15 min. Šum rozšiřuje rozptyl podle vztahu σ_eff = σ · (1 + 2 · noise_level). Navzorkované časy se pak opraví tak, aby šly po sobě a každý stav trval aspoň 10 minut (ranní rutina 25 minut). Mezi usnutím a probuzením je vynuceno nejméně 5 hodin spánku, takže po večírku se další ráno vstává později.
+**Denní plán.** Na začátku každého dne se z normálních rozdělení navzorkují kotevní časy přechodů (probuzení, odchod, návrat, začátek večera, večerní rutina, délka večerní rutiny). Parametry μ a σ závisí na profilu a typu dne, například probuzení pracujícího ve všední den má μ = 6:45 a σ = 15 min. Šum rozšiřuje rozptyl podle vztahu σ_eff = σ · (1 + 2 · noise_level). Navzorkované časy se pak opraví tak, aby šly po sobě a každá fáze dne trvala aspoň 10 minut (ranní rutina 25 minut). Mezi usnutím a probuzením je vynuceno nejméně 5 hodin spánku, takže po večírku se další ráno vstává později.
 
-O víkendu stav `AWAY_WORK` chybí a časy jsou posunuté. Profil `home_office` pracuje doma a v poledne s pravděpodobností 0.6 odchází na krátkou pochůzku; `student` má pozdější a rozptýlenější časy.
+O víkendu fáze `AWAY_WORK` chybí a časy jsou posunuté. Profil `home_office` pracuje doma a v poledne s pravděpodobností 0.6 odchází na krátkou pochůzku; `student` má pozdější a rozptýlenější časy.
 
-**Pohyb po bytě.** V každém kroku se místnost obyvatele vybírá Markovovým řetězcem s přechodovou maticí závislou na aktuálním stavu:
+**Pohyb po bytě.** V každém kroku se lokalizace obyvatele (místnost, ve které se nachází) vybírá Markovovým řetězcem s přechodovou maticí závislou na aktuální fázi dne:
 
 P = p_stay · I + (1 − p_stay) · W,
 
-kde W obsahuje znormalizované váhy cílových místností daného stavu (ráno převažuje koupelna a kuchyň, večer obývák). Pravděpodobnost setrvání `p_stay` je zadaná pro krok 5 minut a pro jiný krok se přepočítá na p_stay^(krok/5), takže chování nezávisí na diskretizaci. Šum přimíchává do W rovnoměrné rozdělení (náhodný pohyb). Explicitní matici vrací `inhabitant.transition_matrix()`.
+kde W obsahuje znormalizované váhy cílových místností dané fáze dne (ráno převažuje koupelna a kuchyň, večer obývák). Pravděpodobnost setrvání `p_stay` je zadaná pro krok 5 minut a pro jiný krok se přepočítá na p_stay^(krok/5), takže chování nezávisí na diskretizaci. Šum přimíchává do W rovnoměrné rozdělení (náhodný pohyb). Explicitní matici vrací `inhabitant.transition_matrix()`.
 
 ### Generování událostí
 
@@ -130,9 +131,9 @@ timestamp,entity_id,state,attributes
 
 **JSON** (`--format json`) má tvar stavových objektů Home Assistantu (`entity_id`, `state`, `attributes`, `last_changed`, `last_updated`, `context`) a přímo ho načte `load_from_json` v `main.py`. Časy jsou v místním čase simulace, i když nesou příponu `Z`.
 
-**Ground truth** `<output>_states.csv` se zapisuje vždy a obsahuje skutečný průběh stavů obyvatele. Slouží k vyhodnocení, jak přesně LLM vzory odhalilo.
+**Ground truth** `<output>_states.csv` se zapisuje vždy a obsahuje skutečný průběh fází dne obyvatele. Slouží k vyhodnocení, jak přesně LLM vzory odhalilo.
 
-**Grafy** (`--plot`): `<output>_states.png` (stavy po dnech), `<output>_hourly.png` (události podle hodiny dne), `<output>_wake_sleep.png` (čas probuzení a usnutí).
+**Grafy** (`--plot`): `<output>_states.png` (fáze dne po dnech), `<output>_hourly.png` (události podle hodiny dne), `<output>_wake_sleep.png` (čas probuzení a usnutí).
 
 Po dokončení simulace se vypíše souhrn: počet událostí podle domény, místnosti, entity a dne, včetně časů probuzení, odchodu a usnutí.
 
@@ -156,10 +157,11 @@ smart_home_sim/
 ├── simulator.ipynb      # notebook pro experimentování a podklady do zprávy
 ├── run_sim.py           # CLI, hlavní smyčka simulace
 ├── config.py            # profily, časová okna, přechodové matice, parametry prostředí a šumu, experimenty
-├── inhabitant.py        # denní plán, časová osa stavů, Markovův řetězec místností
+├── inhabitant.py        # denní plán, časová osa fází dne, Markovův řetězec místností
 ├── environment.py       # entity bytu, kauzální generování událostí, model světla a teploty
 ├── exporter.py          # CSV / JSON / ground truth, přehled dnů, souhrnná statistika
 ├── plot.py              # volitelné grafy (vracejí Figure, CLI je ukládá do PNG)
+├── rng_tests.py         # testy generátoru pseudonáhodných čísel a ověření rozdělení
 └── tests/test_sim.py    # unittest
 ```
 
@@ -169,4 +171,4 @@ smart_home_sim/
 python -m unittest discover smart_home_sim/tests
 ```
 
-Testy ověřují reprodukovatelnost (stejný seed dává bajtově shodný CSV i JSON), monotónní časovou osu, zápis jen při změně stavu, pořadí operací se zámkem a dveřmi, absenci pohybu při nepřítomnosti, kávovar mimo noc, víkend bez odchodu do práce, chování anomálního dne, stochastičnost přechodových matic, růst rozptylu se šumem a kompatibilitu JSON s `main.py`. Invarianty se kontrolují pro všechny kombinace profilů, anomálií a úrovní šumu.
+Testy ověřují reprodukovatelnost (stejný seed dává bajtově shodný CSV i JSON), monotónní časovou osu, zápis jen při změně stavu entity, pořadí operací se zámkem a dveřmi, absenci pohybu při nepřítomnosti, kávovar mimo noc, víkend bez odchodu do práce, chování anomálního dne, stochastičnost přechodových matic, růst rozptylu se šumem a kompatibilitu JSON s `main.py`. Invarianty se kontrolují pro všechny kombinace profilů, anomálií a úrovní šumu.

@@ -11,7 +11,7 @@ from enum import Enum
 
 
 class State(str, Enum):
-    """Stavy konečného automatu obyvatele."""
+    """Fáze dne obyvatele, tedy stavy konečného automatu, který jeho chování modeluje."""
 
     SLEEP = "SLEEP"
     MORNING_ROUTINE = "MORNING_ROUTINE"
@@ -86,7 +86,7 @@ class DaySchedule:
     back: TimeAnchor | None = None
     away_prob: float = 1.0
     back_is_duration: bool = False
-    # Začátek stavu AFTERNOON_HOME, pokud obyvatel ráno neodchází (víkend, home office).
+    # Začátek fáze AFTERNOON_HOME, pokud obyvatel ráno neodchází (víkend, home office).
     home_from: TimeAnchor | None = None
 
 
@@ -162,7 +162,7 @@ PROFILES: dict[str, Profile] = {
 
 @dataclass(frozen=True)
 class RoomModel:
-    """Parametry přechodové matice místností pro jeden stav.
+    """Parametry přechodové matice místností pro jednu fázi dne.
 
     Matice vzniká jako P = p_stay·I + (1 − p_stay)·W, kde W je řádek vah cílových místností
     (bez aktuální místnosti, znormalizovaný). `p_stay` platí pro referenční krok 5 minut a pro
@@ -205,7 +205,7 @@ ROOM_MODELS: dict[State, RoomModel] = {
     ),
 }
 
-# Úpravy modelů místností pro anomální dny (přepisují ROOM_MODELS pro daný stav).
+# Úpravy modelů místností pro anomální dny (přepisují ROOM_MODELS pro danou fázi dne).
 ANOMALY_ROOM_MODELS: dict[str, dict[State, RoomModel]] = {
     "sick_day": {
         State.MORNING_ROUTINE: RoomModel(
@@ -237,9 +237,9 @@ ANOMALY_ROOM_MODELS: dict[str, dict[State, RoomModel]] = {
     },
 }
 
-# Minimální délka jednoho stavu (minuty); kratší segment by se při hrubém kroku ztratil.
+# Minimální délka jedné fáze dne (minuty); kratší segment by se při hrubém kroku ztratil.
 MIN_SEGMENT_MIN = 10
-# Delší minimum pro stavy, které nejdou rozumně zkrátit (hygiena, snídaně, oblékání).
+# Delší minimum pro fáze, které nejdou rozumně zkrátit (hygiena, snídaně, oblékání).
 MIN_STATE_MIN: dict[State, int] = {State.MORNING_ROUTINE: 25}
 # Minimální délka spánku (minuty) mezi usnutím a dalším probuzením.
 MIN_SLEEP_MIN = 5 * 60
@@ -311,15 +311,15 @@ class Experiment:
 
 EXPERIMENTS: dict[str, Experiment] = {
     "exp1": Experiment(
-        "Čistý týdenní režim s nízkým šumem.",
+        "Běžný týdenní režim s nízkým šumem.",
         {"days": 7, "profile": "worker", "noise_level": 0.05, "anomaly": "none", "output": "output_exp1"},
     ),
     "exp2": Experiment(
         "Týden s vysokou mírou nepravidelností.",
-        {"days": 7, "profile": "worker", "noise_level": 0.35, "anomaly": "none", "output": "output_exp2"},
+        {"days": 7, "profile": "worker", "noise_level": 0.8, "anomaly": "none", "output": "output_exp2"},
     ),
     "exp3": Experiment(
-        "Týden s jedním anomálním dnem (nemoc).",
+        "Týden s jedním dnem, ve kterém nastala anomálie (nemoc).",
         {"days": 7, "profile": "worker", "noise_level": 0.10, "anomaly": "sick_day", "output": "output_exp3"},
     ),
 }

@@ -8,10 +8,14 @@ import json
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from config import ENTITY_ROOM, State
+from config import COFFEE_ENTITY, DOOR_ENTITY, ENTITY_ROOM, LIGHT_ENTITY, MOTION_ENTITY, State
 from environment import Event
 from inhabitant import DayPlan, Timeline
+
+if TYPE_CHECKING:
+    from run_sim import SimResult
 
 WEEKDAYS_CS = ["po", "út", "st", "čt", "pá", "so", "ne"]
 
@@ -79,7 +83,7 @@ def write_json(events: list[Event], start: datetime, path: Path) -> None:
 
 
 def state_intervals(timeline: Timeline, end_s: int) -> list[tuple[int, int, State, int | None]]:
-    """Skutečný průběh stavů obyvatele (ground truth) jako (začátek, konec, stav, den)."""
+    """Skutečný průběh fází dne obyvatele (ground truth) jako (začátek, konec, fáze, den)."""
     out = []
     segs = [s for s in timeline.segments if s.start_s < end_s]
     for i, seg in enumerate(segs):
@@ -90,7 +94,7 @@ def state_intervals(timeline: Timeline, end_s: int) -> list[tuple[int, int, Stat
 
 
 def write_states_csv(timeline: Timeline, start: datetime, end_s: int, path: Path) -> None:
-    """Ground truth stavů pro vyhodnocení detekce (co obyvatel skutečně dělal)."""
+    """Ground truth fází dne pro vyhodnocení detekce (co obyvatel skutečně dělal)."""
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["start", "end", "state"])
@@ -135,6 +139,80 @@ def day_overview(plans: list[DayPlan], events: list[Event]) -> list[dict]:
             "behavior_events": behavior_per_day.get(plan.day, 0),
         })
     return rows
+
+
+def state_at(events: list[Event], entity: str, t: int) -> str | None:
+    """Stav entity v čase t (sekundy od začátku simulace); None, pokud do té doby nemá událost."""
+    value = None
+    for e in events:
+        if e.t > t:
+            break
+        if e.entity_id == entity:
+            value = e.state
+    return value
+
+
+def _forgotten_lights(events: list[Event], end_s: int, min_s: int) -> int:
+    """Kolikrát svítilo světlo aspoň `min_s` sekund v místnosti bez pohybu, zatímco byl obyvatel jinde.
+
+    Odchod pozná podle pohybu v jiné místnosti nebo otevření vchodových dveří, takže nepočítá
+    obyvatele, který jen dlouho nehybně sedí. Každé rozsvícení se počítá nanejvýš jednou.
+    """
+    count = 0
+    for room, light in LIGHT_ENTITY.items():
+        motion = MOTION_ENTITY.get(room)
+        elsewhere = {m for r, m in MOTION_ENTITY.items() if r != room} | {DOOR_ENTITY}
+        light_on = motion_on = counted = left = False
+        idle_since: int | None = None
+        for e in [*events, None]:
+            t = e.t if e is not None else end_s
+            if idle_since is not None and left and not counted and t - idle_since >= min_s:
+                count += 1
+                counted = True
+            if e is None:
+                break
+            if e.entity_id in elsewhere:
+                left = left or (idle_since is not None and e.state in ("on", "open"))
+                continue
+            if e.entity_id == light:
+                light_on = e.state == "on"
+                counted = counted and light_on
+            elif e.entity_id == motion:
+                motion_on = e.state == "on"
+            else:
+                continue
+            if light_on and not motion_on:
+                if idle_since is None:
+                    idle_since, left = e.t, False
+            else:
+                idle_since, left = None, False
+    return count
+
+
+def irregularities(res: "SimResult") -> dict[str, int]:
+    """Nepravidelnosti chování za celou simulaci, spočítané jen z událostí (to, co uvidí i detekce).
+
+    - `night_motion`: aktivace pohybových senzorů během spánku (bez prvních a posledních 10 minut);
+    - `forgotten_lights`: světlo svítí aspoň 30 minut v místnosti bez pohybu, obyvatel je jinde;
+    - `lights_3am`: noci, kdy ve 3:00 svítilo nějaké světlo;
+    - `days_without_coffee`: dny bez zapnutí kávovaru.
+    """
+    days = len(res.plans)
+    sleep_spans = [(a + 600, b - 600) for a, b, s, _ in state_intervals(res.timeline, res.end_s) if s is State.SLEEP]
+    motion = set(MOTION_ENTITY.values())
+    coffee_days = {e.t // 86_400 for e in res.events if e.entity_id == COFFEE_ENTITY and e.state == "on"}
+    return {
+        "night_motion": sum(
+            1 for e in res.events
+            if e.entity_id in motion and e.state == "on" and any(a <= e.t < b for a, b in sleep_spans)
+        ),
+        "forgotten_lights": _forgotten_lights(res.events, res.end_s, 30 * 60),
+        "lights_3am": sum(
+            1 for d in range(1, days)
+            if any(state_at(res.events, light, d * 86_400 + 3 * 3600) == "on" for light in LIGHT_ENTITY.values())
+        ),
+        "days_without_coffee": days - len(coffee_days),
+    }
 
 
 def summarize(events: list[Event], plans: list[DayPlan], start: datetime) -> str:

@@ -28,7 +28,7 @@ DAY_S = 86_400
 
 @dataclass
 class Segment:
-    """Úsek časové osy, ve kterém je obyvatel v jednom stavu. Konec určuje začátek dalšího úseku."""
+    """Úsek časové osy, ve kterém je obyvatel v jedné fázi dne. Konec určuje začátek dalšího úseku."""
 
     start_s: int            # sekundy od začátku simulace
     state: State
@@ -173,7 +173,7 @@ def sample_day_plan(
                 (night + round(sampler.minutes(sched.sleep) * 60), State.SLEEP),
             ]
 
-    # Pořadí stavů je dané cyklem automatu (pořadím v seznamu); časy se jen opraví na rostoucí.
+    # Pořadí fází dne je dané cyklem automatu (pořadím v seznamu); časy se jen opraví na rostoucí.
     for t, state in _enforce_order(points, not_before, min_gap_s):
         plan.segments.append(Segment(t, state, plan))
 
@@ -189,7 +189,7 @@ def sample_day_plan(
 
 
 class Timeline:
-    """Spojitá časová osa stavů přes všechny dny."""
+    """Spojitá časová osa fází dne přes všechny dny."""
 
     def __init__(self, segments: list[Segment]) -> None:
         self.segments = segments
@@ -200,7 +200,7 @@ class Timeline:
         return self.segments[max(i, 0)]
 
     def slices(self, a: int, b: int) -> list[tuple[int, int, Segment]]:
-        """Rozdělí interval [a, b) na podintervaly podle hranic stavů."""
+        """Rozdělí interval [a, b) na podintervaly podle hranic fází dne."""
         out: list[tuple[int, int, Segment]] = []
         i = max(bisect.bisect_right(self._starts, a) - 1, 0)
         t = a
@@ -282,7 +282,7 @@ def transition_matrix(state: State, anomaly: str = "none", noise: float = 0.0, s
 
 
 class Inhabitant:
-    """Poloha obyvatele v bytě; místnost se mění Markovovým řetězcem podle aktuálního stavu."""
+    """Lokalizace obyvatele v bytě; místnost se mění Markovovým řetězcem podle aktuální fáze dne."""
 
     SLEEP_REF_S = 7.5 * 3600  # referenční délka noci pro přepočet frekvence nočních cest
 
@@ -316,7 +316,7 @@ class Inhabitant:
         if entered and model.entry_room is not None and (state is not State.AFTERNOON_HOME or self.room is None):
             self.room = model.entry_room
             return self.room, False
-        if self.room is None:  # návrat domů do jiného stavu než AFTERNOON_HOME
+        if self.room is None:  # návrat domů v jiné fázi dne než AFTERNOON_HOME
             self.room = model.entry_room or "hallway"
             return self.room, False
 
