@@ -1,0 +1,7 @@
+# Výstupy simulace (CLI a notebook)
+outputs/
+output*.csv
+output*.json
+output*.png
+.ipynb_checkpoints/
+__pycache__/

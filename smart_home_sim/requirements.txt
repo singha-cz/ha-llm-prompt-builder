@@ -1,0 +1,8 @@
+# Simulace samotná běží jen na standardní knihovně Pythonu 3.10+.
+
+# Volitelně pro grafy (přepínač --plot a notebook):
+matplotlib>=3.5
+
+# Volitelně jen pro notebook simulator.ipynb:
+pandas>=1.5
+jupyter

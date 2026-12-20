@@ -28,6 +28,20 @@ RELEVANT_ENTITIES = {
     "fan.philips_air_cleaner",
     "vacuum.roomba",
     "camera.front_door",
+    # Entity ze simulátoru smart_home_sim/ (spojité senzory teploty a osvětlenosti záměrně chybí,
+    # zahltily by prompt a k detekci vzorů chování nic nepřidají).
+    "binary_sensor.motion_kitchen",
+    "binary_sensor.motion_bathroom",
+    "binary_sensor.motion_livingroom",
+    "binary_sensor.motion_hallway",
+    "binary_sensor.front_door",
+    "lock.smart_lock",
+    "light.kitchen",
+    "light.bathroom",
+    "light.living_room",
+    "light.bedroom",
+    "switch.coffee_maker",
+    "media_player.living_room_tv",
 }
 
 # ── Načtení dat ────────────────────────────────────────────────────────────────
