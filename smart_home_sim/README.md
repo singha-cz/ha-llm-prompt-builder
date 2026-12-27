@@ -1,4 +1,4 @@
-# Stochastický simulátor chytré domácnosti
+# Simulátor chytré domácnosti
 
 Simulační jádro semestrální práce z předmětu Modelování a simulace (MOSM) a validační prostředí pro diplomovou práci. Simulátor modeluje denní rutinu jednoho obyvatele bytu a generuje časovou řadu změn stavů IoT senzorů a chytrých zařízení ve formátu kompatibilním s Home Assistantem. Výstup slouží jako vstup pro detekci vzorů chování a návrh automatizací pomocí LLM (viz `main.py` v kořeni repozitáře).
 
@@ -49,30 +49,30 @@ Notebook je v repozitáři uložený bez výstupů; vzniknou po spuštění.
 
 ## Parametry CLI
 
-| Parametr | Výchozí | Popis |
-|---|---|---|
-| `--days` | `7` | počet simulovaných dní (1–366) |
-| `--step-minutes` | `5` | diskrétní časový krok simulace v minutách (1–30) |
-| `--profile` | `worker` | profil harmonogramu: `worker`, `home_office`, `student` |
-| `--noise-level` | `0.1` | míra náhodných odchylek 0.0–1.0 |
-| `--anomaly` | `none` | anomální den: `none`, `sick_day`, `party`, `vacation` |
-| `--anomaly-day` | náhodný pracovní den | pořadí anomálního dne od 1 |
-| `--seed` | náhodný (vypíše se) | seed generátoru pro reprodukovatelnost |
-| `--format` | `csv` | výstupní formát: `csv`, `json`, `both` |
-| `--output` | `output` | cesta k výstupu; přípona `.csv`/`.json` se doplní podle formátu |
-| `--start-date` | `2026-11-16` | datum prvního dne (pondělí) |
-| `--experiment` | – | předvolba `exp1`, `exp2`, `exp3`; explicitně zadané parametry ji přebijí |
-| `--plot` | vypnuto | uloží grafy PNG (vyžaduje matplotlib) |
+| Parametr         | Výchozí              | Popis                                                                    |
+| ---------------- | -------------------- | ------------------------------------------------------------------------ |
+| `--days`         | `7`                  | počet simulovaných dní (1–366)                                           |
+| `--step-minutes` | `5`                  | diskrétní časový krok simulace v minutách (1–30)                         |
+| `--profile`      | `worker`             | profil harmonogramu: `worker`, `home_office`, `student`                  |
+| `--noise-level`  | `0.1`                | míra náhodných odchylek 0.0–1.0                                          |
+| `--anomaly`      | `none`               | anomální den: `none`, `sick_day`, `party`, `vacation`                    |
+| `--anomaly-day`  | náhodný pracovní den | pořadí anomálního dne od 1                                               |
+| `--seed`         | náhodný (vypíše se)  | seed generátoru pro reprodukovatelnost                                   |
+| `--format`       | `csv`                | výstupní formát: `csv`, `json`, `both`                                   |
+| `--output`       | `output`             | cesta k výstupu; přípona `.csv`/`.json` se doplní podle formátu          |
+| `--start-date`   | `2026-11-16`         | datum prvního dne (pondělí)                                              |
+| `--experiment`   | –                    | předvolba `exp1`, `exp2`, `exp3`; explicitně zadané parametry ji přebijí |
+| `--plot`         | vypnuto              | uloží grafy PNG (vyžaduje matplotlib)                                    |
 
 Datum startu je pevné, ne dnešní, aby stejný seed dával stejný log i v jiný den.
 
 ## Experimenty
 
-| Experiment | Nastavení | Účel |
-|---|---|---|
-| `exp1` | `worker`, šum 0.05, bez anomálie | referenční čistý týden |
-| `exp2` | `worker`, šum 0.8, bez anomálie | robustnost detekce vůči nepravidelnostem |
-| `exp3` | `worker`, šum 0.10, `sick_day` | schopnost odhalit jeden anomální den |
+| Experiment | Nastavení                        | Účel                                     |
+| ---------- | -------------------------------- | ---------------------------------------- |
+| `exp1`     | `worker`, šum 0.05, bez anomálie | referenční čistý týden                   |
+| `exp2`     | `worker`, šum 0.8, bez anomálie  | robustnost detekce vůči nepravidelnostem |
+| `exp3`     | `worker`, šum 0.10, `sick_day`   | schopnost odhalit jeden anomální den     |
 
 Pro srovnání mezi experimenty použij stejný `--seed`. Se stejným seedem se exp1 a exp2 každý den odchýlí od průměru stejným směrem a liší se jen velikostí odchylky, proto má exp2 šum 0.8: při nižším šumu je rozdíl za týden téměř neviditelný.
 
@@ -111,11 +111,11 @@ Událost vzniká jen při skutečné změně stavu entity. Uvnitř kroku dostano
 
 ### Anomálie
 
-| Anomálie | Projev |
-|---|---|
-| `sick_day` | žádný odchod, vstávání o 1,5 h později, víc času v ložnici a koupelně, TV přes den, odpolední káva, častější noční cesty na WC |
-| `party` | 3–5 skupin hostů přichází večer, opakované otevírání dveří při odemčeném zámku, hudba, světla na 100 %, pohyb ve všech místnostech, večerka po odchodu posledních hostů |
-| `vacation` | odjezd v 5:50, celý den nikdo doma, termostat v útlumu, návrat kolem 23:00 |
+| Anomálie   | Projev                                                                                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sick_day` | žádný odchod, vstávání o 1,5 h později, víc času v ložnici a koupelně, TV přes den, odpolední káva, častější noční cesty na WC                                          |
+| `party`    | 3–5 skupin hostů přichází večer, opakované otevírání dveří při odemčeném zámku, hudba, světla na 100 %, pohyb ve všech místnostech, večerka po odchodu posledních hostů |
+| `vacation` | odjezd v 5:50, celý den nikdo doma, termostat v útlumu, návrat kolem 23:00                                                                                              |
 
 ## Výstupy
 
