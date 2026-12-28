@@ -55,9 +55,11 @@ class DayPlan:
 
     @property
     def is_anomaly(self) -> bool:
+        """Zjistí, jestli je den anomální."""
         return self.anomaly != "none"
 
     def start_of(self, state: State) -> int | None:
+        """Vrátí začátek fáze dne `state` v sekundách, nebo None, když ji plán neobsahuje."""
         for seg in self.segments:
             if seg.state is state:
                 return seg.start_s
@@ -65,20 +67,24 @@ class DayPlan:
 
 
 class Sampler:
-    """Vzorkování kotevních časů se šumem; drží jediný RNG simulace."""
+    """Vzorkování kotevních časů se šumem. Drží jediný RNG simulace."""
 
     def __init__(self, rng: random.Random, noise: float) -> None:
+        """Uloží sdílený generátor náhodných čísel a míru šumu."""
         self.rng = rng
         self.noise = noise
 
     def minutes(self, anchor: TimeAnchor) -> float:
+        """Navzorkuje čas kotvy v minutách od půlnoci z normálního rozdělení, které šum rozšíří."""
         sigma = anchor.sigma_min * (1.0 + NOISE_SIGMA_GAIN * self.noise)
         return self.rng.gauss(anchor.mean_min, sigma)
 
     def at(self, day_start_s: int, anchor: TimeAnchor) -> int:
+        """Vrátí čas kotvy v sekundách od začátku simulace pro den začínající v `day_start_s`."""
         return day_start_s + round(self.minutes(anchor) * 60)
 
     def uniform_s(self, day_start_s: int, lo_min: float, hi_min: float) -> int:
+        """Vrátí náhodný čas dne, rovnoměrně rozložený mezi `lo_min` a `hi_min` minutami od půlnoci."""
         return day_start_s + round(self.rng.uniform(lo_min, hi_min) * 60)
 
 
@@ -192,10 +198,12 @@ class Timeline:
     """Spojitá časová osa fází dne přes všechny dny."""
 
     def __init__(self, segments: list[Segment]) -> None:
+        """Uloží úseky fází dne a připraví seznam jejich začátků pro binární vyhledávání."""
         self.segments = segments
         self._starts = [s.start_s for s in segments]
 
     def at(self, t: int) -> Segment:
+        """Vrátí úsek fáze dne, do kterého spadá čas `t`."""
         i = bisect.bisect_right(self._starts, t) - 1
         return self.segments[max(i, 0)]
 
@@ -256,6 +264,7 @@ def pick_anomaly_day(rng: random.Random, start: date, days: int) -> int:
 
 
 def room_model(state: State, anomaly: str) -> RoomModel:
+    """Vrátí model pohybu po místnostech pro fázi dne, u anomálního dne jeho upravenou variantu."""
     return ANOMALY_ROOM_MODELS.get(anomaly, {}).get(state, ROOM_MODELS[state])
 
 
@@ -282,11 +291,12 @@ def transition_matrix(state: State, anomaly: str = "none", noise: float = 0.0, s
 
 
 class Inhabitant:
-    """Lokalizace obyvatele v bytě; místnost se mění Markovovým řetězcem podle aktuální fáze dne."""
+    """Lokalizace obyvatele v bytě. Místnost se mění Markovovým řetězcem podle aktuální fáze dne."""
 
     SLEEP_REF_S = 7.5 * 3600  # referenční délka noci pro přepočet frekvence nočních cest
 
     def __init__(self, rng: random.Random, noise: float) -> None:
+        """Uloží generátor a míru šumu a obyvatele umístí do ložnice."""
         self.rng = rng
         self.noise = noise
         self.room: str | None = "bedroom"

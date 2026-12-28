@@ -92,6 +92,8 @@ class DaySchedule:
 
 @dataclass(frozen=True)
 class Profile:
+    """Profil obyvatele: popis a denní harmonogram pro všední den a víkend."""
+
     name: str
     description: str
     workday: DaySchedule
@@ -252,6 +254,8 @@ NOISE_SIGMA_GAIN = 2.0
 
 @dataclass(frozen=True)
 class EnvironmentConfig:
+    """Parametry prostředí bytu: denní světlo, tepelný model, prahy hlášení senzorů a časování spotřebičů."""
+
     latitude_deg: float = 50.0          # zhruba střední Evropa
     solar_noon_min: float = 12 * 60     # místní čas slunečního poledne
     indoor_lux_peak: float = 450.0      # špičková denní osvětlenost v obýváku (jasno)
@@ -305,6 +309,8 @@ NOISE = NoiseModel()
 
 @dataclass(frozen=True)
 class Experiment:
+    """Předvolba experimentu: popis a hodnoty, kterými přepíše výchozí argumenty CLI."""
+
     description: str
     overrides: dict[str, object] = field(default_factory=dict)
 

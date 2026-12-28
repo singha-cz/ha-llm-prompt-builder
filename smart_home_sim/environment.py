@@ -34,18 +34,21 @@ class Event:
 
 
 class Clock:
-    """Kurzor času uvnitř jednoho podintervalu [a, b); události jdou po sobě s malými rozestupy."""
+    """Kurzor času uvnitř jednoho podintervalu [a, b). Události jdou po sobě s malými rozestupy."""
 
     def __init__(self, rng: random.Random, a: int, b: int) -> None:
+        """Nastaví hranice podintervalu a počáteční čas posune o malý náhodný odstup od jeho začátku."""
         self.rng = rng
         self.a = a
         self.b = b
         self.t = a + rng.randint(0, max(0, min(20, (b - a) // 4)))
 
     def now(self) -> int:
+        """Vrátí aktuální čas oříznutý do rozsahu podintervalu."""
         return min(max(self.t, self.a), self.b - 1)
 
     def tick(self, lo: int = 1, hi: int = 5) -> int:
+        """Posune čas o náhodný krok v rozmezí `lo` až `hi` sekund a vrátí nový čas."""
         self.t += self.rng.randint(lo, hi)
         return self.now()
 
@@ -63,6 +66,7 @@ class Home:
     """Stav všech entit bytu. Událost vznikne jen při skutečné změně stavu."""
 
     def __init__(self, rng: random.Random, noise: float, plans: list[DayPlan], start_doy: int) -> None:
+        """Připraví výchozí stav všech entit, plány dnů a pomocné proměnné simulace."""
         self.rng = rng
         self.noise = noise
         self.plans = plans
@@ -92,6 +96,7 @@ class Home:
     # ── Základní operace ──────────────────────────────────────────────────────
 
     def emit(self, t: int, entity: str, state: str, attributes: dict | None = None) -> bool:
+        """Nastaví entitě nový stav a zaznamená událost. Když se stav nemění, vrátí False."""
         if entity in self.state and self.state[entity] == state:
             return False
         self.state[entity] = state
@@ -100,9 +105,11 @@ class Home:
         return True
 
     def plan_for(self, t: int) -> DayPlan:
+        """Vrátí plán dne, do kterého spadá čas `t`."""
         return self.plans[min(max(t // DAY_S, 0), len(self.plans) - 1)]
 
     def natural_lux(self, t: int) -> float:
+        """Spočítá osvětlenost bytu denním světlem v čase `t` podle výšky slunce a oblačnosti."""
         plan = self.plan_for(t)
         sunrise, sunset = daylight_window(self.start_doy + t // DAY_S, ENV.latitude_deg)
         minute = (t % DAY_S) / 60
@@ -111,10 +118,12 @@ class Home:
         return ENV.indoor_lux_peak * plan.cloudiness * math.sin(math.pi * (minute - sunrise) / (sunset - sunrise))
 
     def is_dark(self, t: int) -> bool:
+        """Zjistí, jestli je denního světla tak málo, že je potřeba svítit."""
         return self.natural_lux(t) < ENV.dark_threshold_lux
 
     @staticmethod
     def brightness(t: int, room: str, state: State, party: bool) -> int:
+        """Určí jas rozsvíceného světla podle denní doby, místnosti, fáze dne a probíhajícího večírku."""
         hour = (t % DAY_S) / 3600
         if party:
             return 100
@@ -129,6 +138,7 @@ class Home:
     # ── Světla a pohyb ────────────────────────────────────────────────────────
 
     def light_on(self, t: int, room: str, state: State, party: bool = False) -> None:
+        """Rozsvítí světlo v místnosti, pokud je zhasnuté a obyvatel zrovna nespí v ložnici."""
         entity = LIGHT_ENTITY.get(room)
         if entity is None or self.state[entity] == "on":
             return
@@ -137,6 +147,7 @@ class Home:
         self.emit(t, entity, "on", {"brightness": self.brightness(t, room, state, party)})
 
     def light_off(self, t: int, room: str) -> None:
+        """Zhasne světlo v místnosti a vyřadí ji ze seznamu zapomenutých světel."""
         entity = LIGHT_ENTITY.get(room)
         if entity is not None:
             self.emit(t, entity, "off")
@@ -159,6 +170,7 @@ class Home:
             self.emit(clock.tick(1, 3), TV_ENTITY, "off")
 
     def motion(self, t: int, room: str, until: int) -> None:
+        """Aktivuje pohybový senzor místnosti a jeho vypnutí odloží nejméně do času `until`."""
         if room not in MOTION_ENTITY:
             return
         self.emit(t, MOTION_ENTITY[room], "on", {"room": room})
@@ -166,19 +178,21 @@ class Home:
         self.motion_deadline[room] = until if current is None else max(current, until)
 
     def flush_motion(self, limit: int, inclusive: bool) -> None:
+        """Vypne pohybové senzory, kterým do zadané hranice vypršel termín vypnutí."""
         for room, deadline in self.motion_deadline.items():
             if deadline is not None and (deadline <= limit if inclusive else deadline < limit):
                 self.emit(deadline, MOTION_ENTITY[room], "off", {"room": room})
                 self.motion_deadline[room] = None
 
     def flush_pending(self, limit: int, inclusive: bool) -> None:
-        """Odložené události (vypnutí kávovaru, časovač TV); žádná jiná akce s nimi nekoliduje."""
+        """Odložené události (vypnutí kávovaru, časovač TV). Žádná jiná akce s nimi nekoliduje."""
         due = [p for p in self.pending if (p[0] <= limit if inclusive else p[0] < limit)]
         self.pending = [p for p in self.pending if p not in due]
         for t, entity, state, attrs in sorted(due, key=lambda p: p[0]):
             self.emit(t, entity, state, attrs)
 
     def enter_room(self, clock: Clock, room: str, state: State, b: int, party: bool) -> None:
+        """Obyvatel vstoupí do místnosti: aktivuje pohybový senzor a za tmy rozsvítí."""
         t = clock.tick(1, 4)
         self.motion(t, room, b + self.rng.randint(*ENV.motion_timeout_s))
         if room in self.forgotten:
@@ -189,6 +203,7 @@ class Home:
     # ── Dveře ─────────────────────────────────────────────────────────────────
 
     def leave_home(self, clock: Clock) -> None:
+        """Vygeneruje odchod z bytu: pohyb v předsíni, vypnutí TV, odemčení, otevření a zavření dveří a zamčení."""
         self.motion(clock.tick(2, 8), "hallway", clock.now() + self.rng.randint(*ENV.motion_timeout_s))
         if self.state[TV_ENTITY] != "off":
             self.emit(clock.tick(1, 3), TV_ENTITY, "off")
@@ -199,6 +214,7 @@ class Home:
         self.motion_deadline["hallway"] = clock.now() + self.rng.randint(*ENV.motion_timeout_s)
 
     def arrive_home(self, clock: Clock, b: int) -> None:
+        """Vygeneruje příchod domů: odemčení, otevření dveří, pohyb v předsíni, zavření a bez hostů i zamčení."""
         self.emit(clock.tick(0, 3), LOCK_ENTITY, "unlocked")
         self.emit(clock.tick(2, 6), DOOR_ENTITY, "open")
         self.motion(clock.tick(1, 3), "hallway", b + self.rng.randint(*ENV.motion_timeout_s))
@@ -296,6 +312,7 @@ class Home:
         self._update_sensors(a, b, state, plan, clock)
 
     def _coffee(self, clock: Clock, plan: DayPlan, state: State) -> None:
+        """Zapne kávovar na ranní nebo odpolední kávu a naplánuje jeho automatické vypnutí."""
         if state is State.MORNING_ROUTINE and not plan.skip_coffee and not self.coffee_done.get(plan.day):
             if self.rng.random() < 0.7:
                 self.coffee_done[plan.day] = True
@@ -315,6 +332,7 @@ class Home:
             self.pending.append((on_at + self.rng.randint(*ENV.coffee_duration_s), COFFEE_ENTITY, "off", {"source": "auto_off"}))
 
     def _party(self, clock: Clock, plan: DayPlan, state: State, a: int, b: int) -> None:
+        """Simuluje příchody a odchody hostů na večírek a jejich pohyb a svícení po bytě."""
         rng = self.rng
         last_departure = plan.party_guests[-1][1]
         for arrive, depart in plan.party_guests:
@@ -349,12 +367,14 @@ class Home:
     # ── Environmentální senzory ───────────────────────────────────────────────
 
     def outdoor_temp(self, t: int) -> float:
+        """Vrátí venkovní teplotu v čase `t` podle denního cyklu a odchylky daného dne."""
         plan = self.plan_for(t)
         minute = (t % DAY_S) / 60
         diurnal = math.sin(2 * math.pi * (minute - 9 * 60) / 1440)  # maximum kolem 15:00
         return ENV.outdoor_mean_c + plan.outdoor_offset_c + ENV.outdoor_amplitude_c * diurnal
 
-    def _setpoint(self, state: State, plan: DayPlan) -> float:
+    def _target_temp_c(self, state: State, plan: DayPlan) -> float:
+        """Vrátí žádanou teplotu termostatu podle fáze dne a případné dovolené."""
         if state is State.AWAY_WORK:
             return ENV.setpoint_vacation_c if plan.anomaly == "vacation" else ENV.setpoint_away_c
         if state is State.SLEEP:
@@ -362,8 +382,9 @@ class Home:
         return ENV.setpoint_day_c
 
     def _update_sensors(self, a: int, b: int, state: State, plan: DayPlan, clock: Clock) -> None:
+        """Po minutách nasimuluje vývoj vnitřní teploty a nahlásí teplotu a osvětlenost, když se změní nad práh."""
         rng = self.rng
-        setpoint = self._setpoint(state, plan)
+        setpoint = self._target_temp_c(state, plan)
         minutes = max(1, round((b - a) / 60))
         for i in range(minutes):
             t = a + i * 60

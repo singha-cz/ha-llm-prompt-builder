@@ -34,6 +34,8 @@ DEFAULTS: dict[str, object] = {
 
 @dataclass
 class SimConfig:
+    """Parametry jednoho běhu simulace."""
+
     days: int = 7
     step_minutes: int = 5
     profile: str = "worker"
@@ -46,6 +48,8 @@ class SimConfig:
 
 @dataclass
 class SimResult:
+    """Výsledek simulace: události, plány dnů, časová osa fází a trajektorie obyvatele."""
+
     config: SimConfig
     events: list[Event]
     plans: list[DayPlan]
@@ -98,6 +102,7 @@ def simulate(cfg: SimConfig) -> SimResult:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Sestaví parser argumentů příkazové řádky."""
     p = argparse.ArgumentParser(description="Stochastický simulátor chování obyvatele chytré domácnosti.")
     p.add_argument("--experiment", choices=sorted(EXPERIMENTS), help="předvolba experimentu; explicitní argumenty ji přebijí")
     p.add_argument("--days", type=int, help="počet simulovaných dní (výchozí 7)")
@@ -127,6 +132,7 @@ def resolve_args(ns: argparse.Namespace) -> dict[str, object]:
 
 
 def validate(values: dict[str, object], parser: argparse.ArgumentParser) -> None:
+    """Ověří rozsahy a formát argumentů a při chybě ukončí program hláškou parseru."""
     if not 1 <= int(values["days"]) <= 366:
         parser.error("--days musí být 1–366")
     if not 1 <= int(values["step_minutes"]) <= 30:
@@ -143,11 +149,13 @@ def validate(values: dict[str, object], parser: argparse.ArgumentParser) -> None
 
 
 def output_base(output: str) -> Path:
+    """Vrátí cestu k výstupu bez přípony .csv nebo .json, kterou pak doplní zvolený formát."""
     path = Path(output)
     return path.with_suffix("") if path.suffix.lower() in (".csv", ".json") else path
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Vstupní bod CLI: zpracuje argumenty, spustí simulaci a uloží výstupy."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     parser = build_parser()

@@ -21,16 +21,17 @@ WEEKDAYS_CS = ["po", "út", "st", "čt", "pá", "so", "ne"]
 
 
 def to_datetime(start: datetime, t: int) -> datetime:
+    """Převede čas v sekundách od začátku simulace na datum a čas."""
     return start + timedelta(seconds=t)
 
 
 def sorted_events(events: list[Event]) -> list[Event]:
-    """Chronologické pořadí; při shodném čase rozhoduje pořadí vzniku (kauzalita)."""
+    """Chronologické pořadí. Při shodném čase rozhoduje pořadí vzniku (kauzalita)."""
     return sorted(events, key=lambda e: (e.t, e.seq))
 
 
 def event_records(events: list[Event], start: datetime) -> list[dict]:
-    """Události jako slovníky (např. pro pandas DataFrame); `day` je pořadí dne od 1."""
+    """Události jako slovníky (např. pro pandas DataFrame). Klíč `day` obsahuje pořadí dne od 1."""
     return [
         {
             "timestamp": to_datetime(start, ev.t),
@@ -46,6 +47,7 @@ def event_records(events: list[Event], start: datetime) -> list[dict]:
 
 
 def write_csv(events: list[Event], start: datetime, path: Path) -> None:
+    """Zapíše události do CSV se sloupci timestamp, entity_id, state a attributes."""
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["timestamp", "entity_id", "state", "attributes"])
@@ -59,7 +61,7 @@ def write_csv(events: list[Event], start: datetime, path: Path) -> None:
 
 
 def _context_id(ev: Event) -> str:
-    """Deterministické ID kontextu (HA používá 26 znaků ULID); stejný seed → stejné ID."""
+    """Deterministické ID kontextu (HA používá 26 znaků ULID). Stejný seed → stejné ID."""
     raw = f"{ev.t}|{ev.seq}|{ev.entity_id}|{ev.state}".encode()
     return hashlib.sha1(raw).hexdigest()[:26].upper()
 
@@ -105,6 +107,7 @@ def write_states_csv(timeline: Timeline, start: datetime, end_s: int, path: Path
 
 
 def _hhmm(seconds_of_day: float) -> str:
+    """Naformátuje sekundy od půlnoci jako čas HH:MM."""
     minutes = round(seconds_of_day / 60)
     return f"{minutes // 60 % 24:02d}:{minutes % 60:02d}"
 
@@ -118,6 +121,7 @@ def day_overview(plans: list[DayPlan], events: list[Event]) -> list[dict]:
         d0 = plan.day * 86_400
 
         def at(t: int | None) -> str | None:
+            """Převede absolutní čas na HH:MM v rámci dne. Hodnotu None nechá beze změny."""
             return _hhmm(t - d0) if t is not None else None
 
         leave = plan.start_of(State.AWAY_WORK)
@@ -142,7 +146,7 @@ def day_overview(plans: list[DayPlan], events: list[Event]) -> list[dict]:
 
 
 def state_at(events: list[Event], entity: str, t: int) -> str | None:
-    """Stav entity v čase t (sekundy od začátku simulace); None, pokud do té doby nemá událost."""
+    """Stav entity v čase t (sekundy od začátku simulace). Když entita do té doby nemá žádnou událost, vrátí None."""
     value = None
     for e in events:
         if e.t > t:
@@ -216,11 +220,13 @@ def irregularities(res: "SimResult") -> dict[str, int]:
 
 
 def summarize(events: list[Event], plans: list[DayPlan], start: datetime) -> str:
+    """Sestaví textový přehled událostí v členění podle domény, místnosti, entity a dne."""
     lines: list[str] = []
     total = len(events)
     lines.append(f"Vygenerováno událostí: {total}")
 
     def block(title: str, counter: Counter) -> None:
+        """Přidá do přehledu blok s počty a podíly událostí seřazenými od nejčetnějších."""
         lines.append(f"\n{title}")
         width = max((len(str(k)) for k in counter), default=0)
         for key, n in counter.most_common():

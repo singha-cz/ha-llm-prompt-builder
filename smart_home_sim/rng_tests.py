@@ -18,6 +18,8 @@ from inhabitant import Sampler
 
 @dataclass(frozen=True)
 class CheckResult:
+    """Výsledek jednoho statistického testu: hodnota statistiky, kritická hodnota a popis."""
+
     name: str
     statistic: float
     critical: float
@@ -25,6 +27,7 @@ class CheckResult:
 
     @property
     def passed(self) -> bool:
+        """Zjistí, jestli absolutní hodnota statistiky nepřekročila kritickou hodnotu."""
         return abs(self.statistic) <= self.critical
 
 
@@ -42,6 +45,7 @@ def chi2_critical(df: int, alpha: float = 0.05) -> float:
 
 
 def _chi2(observed: list[int], expected: float) -> float:
+    """Spočítá statistiku χ² pozorovaných četností proti společné očekávané četnosti."""
     return sum((o - expected) ** 2 / expected for o in observed)
 
 
@@ -86,6 +90,7 @@ def autocorrelation_test(u: list[float], alpha: float = 0.05) -> CheckResult:
 
 
 def generator_tests(u: list[float], alpha: float = 0.05) -> list[CheckResult]:
+    """Spustí na posloupnosti frekvenční, sériový a autokorelační test."""
     return [frequency_test(u, alpha=alpha), serial_test(u, alpha=alpha), autocorrelation_test(u, alpha=alpha)]
 
 

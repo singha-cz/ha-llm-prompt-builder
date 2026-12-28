@@ -1,6 +1,6 @@
 """Volitelné grafy pro zprávu a notebook (matplotlib). Simulace sama tenhle modul nepotřebuje.
 
-Funkce `plot_*` vracejí `Figure` a nic neukládají; v notebooku se zobrazí samy, v CLI je
+Funkce `plot_*` vracejí `Figure` a nic neukládají. V notebooku se zobrazí samy, v CLI je
 uloží `save_all`. Backend si volí volající (CLI nastavuje Agg, notebook inline).
 """
 
@@ -68,6 +68,7 @@ STATES_LEFT_IN = 0.95
 
 
 def _style(ax: plt.Axes, grid_axis: str = "x") -> None:
+    """Nastaví grafu barvu pozadí, skryje rámeček a vykreslí mřížku v zadané ose."""
     ax.set_facecolor(SURFACE)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
@@ -78,11 +79,13 @@ def _style(ax: plt.Axes, grid_axis: str = "x") -> None:
 
 
 def _hour_axis(ax: plt.Axes) -> None:
+    """Nastaví osu x na rozsah 0–24 hodin s popisky hodin."""
     ax.set_xlim(0, 24)
     ax.set_xticks(list(HOUR_TICKS), [f"{h}:00" for h in HOUR_TICKS])
 
 
 def _state_legend(ax: plt.Axes) -> None:
+    """Přidá nad graf legendu s barvami fází dne."""
     handles = [Patch(facecolor=STATE_COLORS[s], label=STATE_LABELS[s]) for s in State]
     ax.legend(
         handles=handles, ncol=6, frameon=False, loc="lower left", bbox_to_anchor=(0, 1.0),
@@ -91,6 +94,7 @@ def _state_legend(ax: plt.Axes) -> None:
 
 
 def _day_label(result: "SimResult", day: int, sep: str = " ") -> str:
+    """Vrátí popisek dne s dnem v týdnu a datem, u anomálního dne i s názvem anomálie."""
     plan = result.plans[day]
     label = f"{WEEKDAYS_CS[plan.date.weekday()]} {plan.date.day}. {plan.date.month}."
     return f"{label}{sep}({plan.anomaly})" if plan.is_anomaly else label
@@ -142,7 +146,7 @@ def _clip_steps(steps: list[tuple[int, object]], lo: int, hi: int) -> list[tuple
 def plot_trajectory(result: "SimResult", day: int | None = None) -> Figure:
     """Trajektorie skrytých stavových proměnných: fáze dne a lokalizace obyvatele jako schodovité funkce času.
 
-    `day` = pořadí dne od 1 pro detail jednoho dne; None = celé simulované období.
+    Parametr `day` je pořadí dne od 1 pro detail jednoho dne. Hodnota None vykreslí celé simulované období.
     """
     if day is None:
         lo, hi = 0, result.end_s
@@ -357,7 +361,7 @@ def plot_distribution_check(sample: list[float], mu: float, sigma: float, title:
 
 
 def _sensor_series(result: "SimResult", entity: str, day: int) -> tuple[list[float], list[float]]:
-    """Schodovitá řada hodnot senzoru pro jeden den (0-based); začíná poslední hodnotou z předchozího dne."""
+    """Schodovitá řada hodnot senzoru pro jeden den (0-based). Začíná poslední hodnotou z předchozího dne."""
     d0, d1 = day * DAY_S, (day + 1) * DAY_S
     xs: list[float] = []
     ys: list[float] = []
